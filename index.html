@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#2fb7c9">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%232fb7c9'/%3E%3Cpath d='M12 32c8-12 24-14 34-4l8-7v22l-8-7c-10 10-26 8-34-4z' fill='%23ff8b2b' stroke='%237c2c0e' stroke-width='3' stroke-linejoin='round'/%3E%3Ccircle cx='24' cy='29' r='3' fill='%232a2330'/%3E%3C/svg%3E">
+  <title>鱼群突围 · 试玩版</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #1c8fa6; overscroll-behavior: none;
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+      font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; }
+    body { background: radial-gradient(120% 90% at 50% 20%, #5fd3d6 0%, #2fb7c9 38%, #1c8fa6 72%, #14708a 100%); }
+    /* 画面始终是竖屏：窄屏（手机）铺满，宽屏居中放一块手机比例的画面 */
+    #stage { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 100vw; height: 100vh; height: 100dvh;
+      background: #2aa9c2; overflow: hidden; }
+    #stage.framed { border-radius: 28px; box-shadow: 0 18px 60px rgba(8, 50, 66, .45), 0 0 0 6px rgba(255, 255, 255, .16); }
+    #unity-canvas { width: 100%; height: 100%; display: block; outline: none; touch-action: none; background: #2aa9c2; }
+    #loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+      background: linear-gradient(180deg, #8fe3d2 0%, #46c3cf 46%, #2aa9c2 100%); transition: opacity .45s ease; z-index: 2; }
+    #loading.done { opacity: 0; pointer-events: none; }
+    #logo { font-size: clamp(34px, 11vmin, 62px); font-weight: 900; letter-spacing: .06em; color: #fffbea;
+      text-shadow: 0 4px 0 #129088, 0 -3px 0 #129088, 3px 0 0 #129088, -3px 0 0 #129088, 3px 3px 0 #129088, -3px 3px 0 #129088, 3px -3px 0 #129088, -3px -3px 0 #129088, 0 9px 14px rgba(4, 60, 70, .35); }
+    #logo span { display: inline-block; animation: bob 2.4s ease-in-out infinite; }
+    #logo span:nth-child(1) { transform: rotate(-7deg); } #logo span:nth-child(2) { animation-delay: .15s; }
+    #logo span:nth-child(3) { animation-delay: .3s; } #logo span:nth-child(4) { animation-delay: .45s; }
+    @keyframes bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -6px; } }
+    #bar { width: min(62%, 260px); height: 18px; border-radius: 999px; background: #fff9e8; padding: 4px; box-shadow: 0 5px 0 rgba(120, 90, 40, .22), 0 10px 22px rgba(4, 60, 70, .25); }
+    #fill { width: 4%; height: 100%; border-radius: 999px; background: linear-gradient(180deg, #57d6c0, #1fa999); transition: width .25s ease; }
+    #tip { font-size: 14px; font-weight: 700; color: #fffbea; text-shadow: 0 1px 2px rgba(4, 60, 70, .45); min-height: 1.4em; text-align: center; padding: 0 24px; line-height: 1.5; }
+    #tip.error { background: #fff9e8; color: #6b4a2b; text-shadow: none; border-radius: 16px; padding: 14px 18px; max-width: 78%; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <div id="loading">
+      <div id="logo"><span>鱼</span><span>群</span><span>突</span><span>围</span></div>
+      <div id="bar"><div id="fill"></div></div>
+      <div id="tip">正在加载…</div>
+    </div>
+  </div>
+  <script>
+    var stage = document.getElementById("stage"), canvas = document.getElementById("unity-canvas");
+    var loading = document.getElementById("loading"), fill = document.getElementById("fill"), tip = document.getElementById("tip");
+
+    // 竖屏手机铺满整个窗口；别的情况在中间放一块 9:18 的画面
+    function layout() {
+      var w = window.innerWidth, h = window.innerHeight;
+      if (w / h <= 0.62) { stage.style.width = w + "px"; stage.style.height = h + "px"; stage.className = ""; }
+      else {
+        var sh = Math.max(320, h - (h > 620 ? 32 : 0)), sw = Math.round(sh * 0.5);
+        stage.style.width = sw + "px"; stage.style.height = sh + "px"; stage.className = h > 620 ? "framed" : "";
+      }
+    }
+    layout();
+    window.addEventListener("resize", layout);
+    window.addEventListener("orientationchange", layout);
+    // 点到画面就把键盘焦点给它；长按、右键、滚轮都不要触发浏览器自己的动作
+    canvas.addEventListener("pointerdown", function () { canvas.focus(); });
+    document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+    window.addEventListener("keydown", function (e) { if ([" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].indexOf(e.key) >= 0) e.preventDefault(); });
+
+    function fail(msg) { tip.className = "error"; tip.textContent = msg; document.getElementById("bar").style.display = "none"; }
+    function done() { fill.style.width = "100%"; loading.className = "done"; setTimeout(function () { loading.style.display = "none"; }, 600); canvas.focus(); }
+    // 游戏里画面和声音都准备好了会调这个；万一没调，引擎起来几秒后也撤掉加载画面
+    window.shoalReady = done;
+
+    var gl = document.createElement("canvas").getContext("webgl2");
+    if (!gl) fail("这个浏览器不支持 WebGL 2，游戏跑不起来。请换用新版的 Chrome、Edge、Safari 或 Firefox。");
+    else {
+      var buildUrl = "Build";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/Web.data.unityweb",
+        frameworkUrl: buildUrl + "/Web.framework.js.unityweb",
+        codeUrl: buildUrl + "/Web.wasm.unityweb",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "Yuzhile",
+        productName: "鱼群突围",
+        productVersion: "0.1.0",
+        showBanner: function (msg, type) { if (type === "error") fail("出错了：" + msg); else console.warn(msg); },
+        // 高分屏最多按两倍像素画：再高手机吃不消，看起来也没有差别
+        devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2)
+      };
+      var script = document.createElement("script");
+      script.src = buildUrl + "/Web.loader.js";
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) {
+          fill.style.width = Math.max(4, Math.round(progress * 92)) + "%";
+          if (progress >= 0.9) tip.textContent = "正在准备池塘和声音…";
+        }).then(function (instance) {
+          window.unityInstance = instance;
+          setTimeout(done, 8000);
+        }).catch(function (message) { fail("加载失败：" + message); });
+      };
+      script.onerror = function () { fail("加载失败：找不到游戏文件。"); };
+      document.body.appendChild(script);
+    }
+  </script>
+</body>
+</html>
